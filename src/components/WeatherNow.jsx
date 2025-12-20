@@ -8,6 +8,7 @@ const WeatherNow = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [recentSearches, setRecentSearches] = useState(() => {
+    //Recent Searches from Local Storage
     const saved = localStorage.getItem('recentSearches');
     return saved ? JSON.parse(saved) : [];
   });
@@ -17,34 +18,44 @@ const WeatherNow = () => {
     localStorage.setItem('recentSearches', JSON.stringify(recentSearches));
   }, [recentSearches]);
 
+  // Fetch City Suggestions (Geocoding API)
+  //Function to fetch city names based on user input
   const fetchCities = async (query) => {
+    // If input is empty → clear suggestions
     if (!query.trim()) {
       setSuggestions([]);
       return;
     }
 
     try {
+      //Calls Open-Meteo Geocoding API
       const response = await fetch(
         `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en&format=json`
       );
+      //Converts response to JSON
       const data = await response.json();
       
+      //Stores city suggestions if available
       if (data.results) {
         setSuggestions(data.results);
       } else {
         setSuggestions([]);
       }
+      //Handles API failure
     } catch (err) {
       setError('Failed to fetch city suggestions');
       console.error('Error fetching cities:', err);
     }
   };
 
+  //Fetches Weather Data using city coordinates
   const fetchWeather = async (latitude, longitude, city) => {
+    //Show loader and clear previous error
     setLoading(true);
     setError(null);
     
     try {
+      //Calls weather API
       const response = await fetch(
         `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&timezone=auto`
       );
@@ -52,10 +63,10 @@ const WeatherNow = () => {
       if (!response.ok) {
         throw new Error('Weather data not available');
       }
-      
+      //Parses response
       const data = await response.json();
       
-      // Add the city to recent searches if it's not already there
+      //Add the city to recent searches if it's not already there. Creates a new recent search object.
       const newSearch = {
         name: city.name,
         country: city.country,
@@ -63,16 +74,16 @@ const WeatherNow = () => {
         longitude: city.longitude,
         time: new Date().toISOString()
       };
-      
+      //Updates recent searches list
       setRecentSearches(prev => {
         // Remove if already exists
         const filtered = prev.filter(item => 
           item.name !== city.name || item.country !== city.country
         );
-        // Add to beginning and limit to 5
+        // Adds new search to top, and limit list to 5
         return [newSearch, ...filtered].slice(0, 5);
       });
-      
+      //Store Weather Data in State. Stores temperature, wind speed, etc. Also attaches city name and country
       setWeather({
         ...data.current_weather,
         city: city.name,
@@ -82,15 +93,19 @@ const WeatherNow = () => {
     } catch (err) {
       setError('Failed to fetch weather data');
       console.error('Error fetching weather:', err);
+      //Stops loader after API completes
     } finally {
       setLoading(false);
     }
   };
-
+  //Handle Search Input
   const handleSearchChange = (e) => {
     const value = e.target.value;
+    //Updates input state
     setSearchQuery(value);
+    //Fetch suggestions only if input length > 2
     if (value.length > 2) {
+      //Adds debouncing (waits 300ms)
       const debounceTimer = setTimeout(() => {
         fetchCities(value);
       }, 300);
@@ -101,13 +116,17 @@ const WeatherNow = () => {
     }
   };
 
+  //Select City from Suggestions
   const handleSelectCity = (city) => {
     setSelectedCity(city);
+    //Displays selected city in input
     setSearchQuery(`${city.name}, ${city.country}`);
     setSuggestions([]);
+    //Fetches weather data
     fetchWeather(city.latitude, city.longitude, city);
   };
 
+  //Click Recent Search. Fetches weather again from stored search
   const handleRecentSearch = (search) => {
     const city = {
       name: search.name,
@@ -120,6 +139,7 @@ const WeatherNow = () => {
     fetchWeather(city.latitude, city.longitude, city);
   };
 
+  //Weather Emoji Function. Converts weather code → emoji (☀️ 🌧️ ❄️)
   const getWeatherEmoji = (weatherCode) => {
     // Simplified weather code mapping - you can expand this based on Open-Meteo's weather codes
     const emojiMap = {
@@ -152,16 +172,18 @@ const WeatherNow = () => {
       96: '⛈️',  // Thunderstorm with slight hail
       99: '⛈️',  // Thunderstorm with heavy hail
     };
-    
+    //Default emoji if code not found
     return emojiMap[weatherCode] || '🌡️';
   };
 
+  //Wind Direction Helper. Converts wind degrees into N, NE, SW, etc.
   const getWindDirection = (degrees) => {
     const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
     const index = Math.round(((degrees %= 360) < 0 ? degrees + 360 : degrees) / 22.5) % 16;
     return directions[index];
   };
 
+  // JSX Return (UI Rendering). Main container
   return (
     <div className="bg-white rounded-lg shadow-lg p-6">
       {/* Search Bar */}
